@@ -1,5 +1,6 @@
 import path from 'path';
 import sharp from 'sharp';
+import { isSingleAddress } from '../services/microsoftGraphMail.js';
 import { sendContactAdminMail, sendContactConfirmationMail } from '../services/mailService.js';
 
 function normalizeInput(value) {
@@ -87,7 +88,7 @@ async function verifyRecaptchaToken(token, remoteIp = '', expectedAction = '') {
   }
 }
 
-async function compressContactImage(upload) {
+async function compressContactImage(upload, width = MAX_CONTACT_IMAGE_WIDTH, quality = CONTACT_IMAGE_QUALITY) {
   const sourceBuffer = upload?.buffer;
   if (!Buffer.isBuffer(sourceBuffer) || sourceBuffer.length === 0) {
     throw new Error('Ungültige Bilddaten in Kontaktanfrage.');
@@ -101,12 +102,12 @@ async function compressContactImage(upload) {
   const { data, info } = await sharp(sourceBuffer)
     .rotate()
     .resize({
-      width: MAX_CONTACT_IMAGE_WIDTH,
+      width,
       fit: 'inside',
       withoutEnlargement: true
     })
     .webp({
-      quality: CONTACT_IMAGE_QUALITY,
+      quality,
       effort: 4
     })
     .toBuffer({ resolveWithObject: true });
@@ -154,6 +155,10 @@ export async function postContact(req, res, next) {
       return res.status(400).send('Bitte alle Pflichtfelder ausfüllen.');
     }
 
+    if (email && !isSingleAddress(email)) {
+      return res.status(400).send('Bitte geben Sie eine gültige E-Mail-Adresse ein.');
+    }
+
     if (RECAPTCHA_ENABLED) {
       if (!recaptchaToken) {
         return res.status(400).send('Bitte bestätige, dass du kein Bot bist.');
@@ -180,7 +185,19 @@ export async function postContact(req, res, next) {
       return res.status(400).send('Es sind nur Bilddateien erlaubt.');
     }
 
-    const attachments = await Promise.all(uploads.map((upload) => compressContactImage(upload)));
+    let attachments = await Promise.all(uploads.map((upload) => compressContactImage(upload)));
+    if (process.env.MAIL_PROVIDER === 'microsoft') {
+      // Platz für Base64, HTML und JSON beim direkten Versand ohne Postfach-Leserechte.
+      const tooLarge = () => attachments.reduce((sum, item) => sum + item.size, 0) > 2700000;
+      for (const [width, quality] of [[1280, 70], [800, 60]]) {
+        if (!tooLarge()) break;
+        attachments = await Promise.all(uploads.map(upload =>
+          compressContactImage(upload, Math.min(MAX_CONTACT_IMAGE_WIDTH, width), Math.min(CONTACT_IMAGE_QUALITY, quality))));
+      }
+      if (tooLarge()) {
+        return res.status(413).send('Die Bilder sind zusammen zu groß. Bitte wählen Sie weniger Bilder aus.');
+      }
+    }
     const attachmentMeta = attachments.map((item) => ({
       filename: item.filename,
       originalName: item.originalName,
@@ -196,26 +213,24 @@ export async function postContact(req, res, next) {
       [name || null, email || null, phone || null, contactMethod || null, service, area || null, industry || null, otherDetails || null, JSON.stringify(attachmentMeta)]
     );
 
-    await sendContactAdminMail({
-      to: process.env.CONTACT_ADMIN_TO || 'info@sauber-mehr.de',
-      name,
-      service,
-      area,
-      industry,
-      otherDetails,
-      contactMethod,
-      contactValue,
-      attachments
-    });
-
-    if (email) {
-      await sendContactConfirmationMail({
-        to: email,
-        name,
-        service,
-        area,
+    try {
+      await sendContactAdminMail({
+        name, service, area, industry, otherDetails, contactMethod, contactValue,
+        replyTo: email || undefined,
         attachments
       });
+    } catch (error) {
+      console.error('Interne Kontaktmail fehlgeschlagen', error.code || error.message);
+      return res.status(502).send('Ihre Kontaktdaten wurden gespeichert. Die Weiterleitung per E-Mail konnte nicht bestätigt werden. Bitte kontaktieren Sie uns telefonisch.');
+    }
+
+    if (email) {
+      try {
+        await sendContactConfirmationMail({ to: email, name, service, area, attachments });
+      } catch (error) {
+        // Die Anfrage ist eingegangen. Erneutes Absenden würde ein Duplikat erzeugen.
+        console.error('Kontaktbestätigung fehlgeschlagen', error.code || error.message);
+      }
     }
 
     const referer = req.get('referer');

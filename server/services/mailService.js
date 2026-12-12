@@ -1,3 +1,4 @@
+import { createGraphMailer } from "./microsoftGraphMail.js";
 import nodemailer from "nodemailer";
 import { generateICS } from "./icsService.js";
 import { format } from "date-fns";
@@ -77,6 +78,34 @@ export async function sendRequestMail({ to, name }) {
   return transporter.sendMail(mail);
 }
 
+let graphMailer;
+function getGraphMailer() {
+  graphMailer ??= createGraphMailer();
+  return graphMailer;
+}
+
+function contactAddress() {
+  return process.env.MAIL_PROVIDER === 'microsoft' ? getGraphMailer().sender : 'info@sauber-mehr.de';
+}
+
+function sendContactMail({ attachments, ...message }) {
+  const files = attachments.map(item => ({
+    filename: item.filename || item.originalName || 'bild.webp',
+    contentType: item.mimetype || 'image/webp',
+    ...(item.content ? { content: item.content } : { path: item.absolutePath })
+  }));
+  const provider = process.env.MAIL_PROVIDER || 'smtp';
+  if (provider === 'microsoft') {
+    return getGraphMailer().sendMail({ ...message, attachments: files });
+  }
+  if (provider !== 'smtp') throw new Error('Unbekannter MAIL_PROVIDER für Kontaktanfragen.');
+  return transporter.sendMail({
+    from: process.env.SMTP_FROM || '"TM Sauber & Mehr" <info@sauber-mehr.de>',
+    ...message,
+    attachments: files
+  });
+}
+
 export async function sendContactConfirmationMail({ to, name, service, area, attachments = [] }) {
   const subject = 'Vielen Dank für Ihre Kontaktaufnahme';
   const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
@@ -87,37 +116,17 @@ export async function sendContactConfirmationMail({ to, name, service, area, att
     <p>Hallo ${escapeHtml(name || 'liebe Kundin, lieber Kunde')}</p>
     <p>Vielen Dank für Ihre Kontaktaufnahme bei TM Sauber & Mehr.</p>
     <p>Ihre Anfrage ist eingegangen und wir melden uns in Kürze bei Ihnen.</p>
-    <p>Haben Sie noch weitere Fragen, dann rufen Sie uns gerne unter +49 30 28641-263 an oder schreiben Sie eine Mail an info@sauber-mehr.de.</p>
+    <p>Haben Sie noch weitere Fragen, dann rufen Sie uns gerne unter +49 30 28641-263 an oder schreiben Sie eine Mail an ${escapeHtml(contactAddress())}.</p>
     <p><strong>Gewünschte Reinigungsleistung:</strong> ${escapeHtml(service)}</p>
     <p><strong>Bereich/Fläche:</strong> ${escapeHtml(area || '—')}</p>
     <p><strong>Diese Bilder haben Sie mit übersandt:</strong></p>
     ${attachmentList}
   `;
-  const mail = {
-    from: process.env.SMTP_FROM || '"TM Sauber & Mehr" <info@sauber-mehr.de>',
-    to,
-    subject,
-    html,
-    attachments: hasAttachments
-      ? attachments.map((item) => {
-        const mapped = {
-          filename: item.filename || item.originalName || 'bild.webp',
-          contentType: item.mimetype || 'image/webp'
-        };
-        if (item.content) {
-          mapped.content = item.content;
-        } else if (item.absolutePath) {
-          mapped.path = item.absolutePath;
-        }
-        return mapped;
-      })
-      : []
-  };
-  return transporter.sendMail(mail);
+  return sendContactMail({ to, subject, html, attachments });
 }
 
 export async function sendContactAdminMail({
-  to,
+  to = process.env.CONTACT_ADMIN_TO || contactAddress(),
   name,
   service,
   area,
@@ -125,6 +134,7 @@ export async function sendContactAdminMail({
   otherDetails,
   contactMethod,
   contactValue,
+  replyTo,
   attachments = []
 }) {
   const subject = 'Neue Kontaktanfrage – TM Sauber & Mehr';
@@ -144,27 +154,7 @@ export async function sendContactAdminMail({
     <p><strong>Diese Bilder wurden durch den Kunden hochgeladen:</strong></p>
     ${attachmentList}
   `;
-  const mail = {
-    from: process.env.SMTP_FROM || '"TM Sauber & Mehr" <info@sauber-mehr.de>',
-    to,
-    subject,
-    html,
-    attachments: hasAttachments
-      ? attachments.map((item) => {
-        const mapped = {
-          filename: item.filename || item.originalName || 'bild.webp',
-          contentType: item.mimetype || 'image/webp'
-        };
-        if (item.content) {
-          mapped.content = item.content;
-        } else if (item.absolutePath) {
-          mapped.path = item.absolutePath;
-        }
-        return mapped;
-      })
-      : []
-  };
-  return transporter.sendMail(mail);
+  return sendContactMail({ to, subject, html, attachments, replyTo });
 }
 
 function escapeHtml(value = '') {

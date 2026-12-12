@@ -8,7 +8,6 @@ REPO_DIR="$ROOT"
 COMPOSE_FILE="$ROOT/docker-compose.yml"
 BRANCH="${DEPLOY_BRANCH:-main}"
 
-EXCLUDE_REGEX='^(webhook)$'
 
 exec 9>/tmp/deploy-sauber-mehr.lock
 if ! flock -n 9; then
@@ -34,18 +33,19 @@ git fetch origin --prune
 git checkout -f "$BRANCH"
 git reset --hard "origin/$BRANCH"
 
-echo "[deploy] 🧩 Ermittle Services…"
-SERVICES_RAW="$(docker compose -f "$COMPOSE_FILE" config --services | grep -Ev "$EXCLUDE_REGEX" || true)"
-if [[ -z "${SERVICES_RAW// }" ]]; then
-  echo "[deploy] ❌ Keine Services gefunden (oder alles ausgeschlossen)."
+# Der Webhook sieht das Projekt einschließlich der unversionierten .env.contact über /apps.
+if [[ ! -s "$ROOT/.env.contact" || ! -r "$ROOT/.env.contact" ]]; then
+  echo "[deploy] .env.contact fehlt, ist leer oder nicht lesbar. Die laufende App bleibt unverändert." >&2
   exit 1
 fi
-mapfile -t SERVICES <<< "$SERVICES_RAW"
 
-echo "[deploy] 🛠️ Build: ${SERVICES[*]}"
-docker compose -f "$COMPOSE_FILE" build "${SERVICES[@]}"
+compose=(docker compose -f "$COMPOSE_FILE")
+"${compose[@]}" config --quiet
+echo "[deploy] Website bauen"
+"${compose[@]}" build app
 
-echo "[deploy] 🚀 Up: ${SERVICES[*]}"
-docker compose -f "$COMPOSE_FILE" up -d --remove-orphans "${SERVICES[@]}"
-
-echo "[deploy] ✅ Fertig. (Webhook wurde absichtlich nicht neu erstellt)"
+# Die Datenbank bei Bedarf starten. Nur die App bei jedem Push neu erstellen,
+# damit auch Änderungen an .env.contact ohne Änderungen am Image wirksam werden.
+"${compose[@]}" up -d postgres
+"${compose[@]}" up -d --no-deps --force-recreate app
+echo "[deploy] Website neu gestartet. Webhook unverändert."

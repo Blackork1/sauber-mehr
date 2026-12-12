@@ -6,6 +6,8 @@ services:
       context: ./server
     env_file:
       - .env
+      - path: .env.contact
+        required: false
     restart: unless-stopped
     depends_on:
       postgres:

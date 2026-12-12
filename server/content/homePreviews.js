@@ -92,8 +92,8 @@ const werte = {
 };
 
 /**
- * Echte Google-Rezensionen (öffentlich sichtbar, Stand 16.11.2026).
- * Namen gekürzt. Weitere Rezensionen können im Admin ergänzt werden.
+ * Öffentliche Google-Rezensionen. Profilbilder werden lokal ausgeliefert.
+ * Namen teilweise gekürzt. Weitere Rezensionen können im Admin ergänzt werden.
  */
 const bewertungen = {
   type: 'bewertungen',
@@ -108,11 +108,18 @@ const bewertungen = {
   allReviewsLabel: 'Alle Bewertungen auf Google',
   items: [
     {
-      name: 'Benny B.',
+      name: 'Tinkerbelle Tinkerbelle',
+      avatar: '/images/bewertungen/tinkerbelle.png',
+      stars: 5,
+      date: '2025',
+      text: 'Wir haben vor mehreren Monaten den Dienstleister gewechselt und arbeiten seitdem mit dem Team von TM Sauber & Mehr. Wir sind sehr zufrieden und haben den Wechsel keinen Moment bereut.'
+    },
+    {
+      name: 'Personal | Yoyo e.V.',
+      avatar: '/images/bewertungen/personal-yoyo.png',
       stars: 5,
       date: '2024',
-      service: 'Büro, Fenster & Grundreinigung',
-      text: 'Wir sind absolut begeistert von TM Sauber & Mehr Gebäudereinigung! Das Team arbeitet unglaublich professionell, zuverlässig und effizient. Unsere Räumlichkeiten- Büro, Fenster waren nach der Grundreinigung makellos sauber, bis ins kleinste Detail. Besonders hervorzuheben ist der freundliche Kundenservice und die flexible Terminvereinbarung. Man merkt, dass hier mit Herz und Verstand gearbeitet wird. Absolut empfehlenswert – wir werden definitiv wieder auf ihre Dienstleistungen zurückgreifen.'
+      text: 'Sehr flexibel und nette MA.'
     },
     {
       name: 'Eva S.',
@@ -120,13 +127,6 @@ const bewertungen = {
       date: '2024',
       service: 'Event- & Büroreinigung',
       text: 'Wir haben die Firma TM Sauber & Mehr schon für verschiedene Projekte von Event- bis Büroreinigung eingesetzt. Wir waren sehr zufrieden mit ihrer Arbeit. Das Preis-Leistungs-Verhältnis ist sehr gut! Gerne wieder..'
-    },
-    {
-      name: 'Cem C.',
-      stars: 5,
-      date: '2025',
-      service: 'Fensterreinigung',
-      text: 'Vielen Dank für die schnelle Hilfe. Zum Ablauf: TM Sauber & Mehr hat uns unkompliziert und schnell einen Termin für die Fensterreinigung gegeben und diesen pünktlich eingehalten. Zur Arbeit: Wir sind super zufrieden alle Fenster inklusive Rahmen und Fensterbänke sind wieder strahlend sauber, fast wie neu. 100% zufrieden und 5 Sterne verdient.'
     },
     {
       name: 'Gerd L.',

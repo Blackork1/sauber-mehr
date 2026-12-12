@@ -53,10 +53,14 @@
             <span class="home-review__stars" aria-label="<%= item.stars || 5 %> von 5 Sternen"><%= starsFor(item.stars) %></span>
             <blockquote class="home-spotlight__text"><p><%= item.text %></p></blockquote>
             <figcaption class="home-review__author">
+              <% if (item.avatar) { %>
+              <img class="home-review__avatar" src="<%= item.avatar %>" width="46" height="46" alt="">
+              <% } else { %>
               <span class="home-review__avatar" aria-hidden="true"><%= initialOf(item.name) %></span>
+              <% } %>
               <span>
                 <strong><%= item.name %></strong>
-                <span class="home-review__meta"><%= item.service %> · <%= source %>-Bewertung <%= item.date %></span>
+                <span class="home-review__meta"><% if (item.service) { %><%= item.service %> · <% } %><%= source %>-Bewertung<% if (item.date) { %> <%= item.date %><% } %></span>
               </span>
             </figcaption>
           </figure>
